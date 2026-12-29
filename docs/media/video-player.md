@@ -167,17 +167,41 @@ const player = createMediaPlayer({
 
 ## Keyboard Shortcuts
 
-Both vanilla and React players support standard accessible keyboard shortcuts out of the box:
+Shortcuts act while focus is inside the player. They are ignored in `<input>`, `<textarea>`, `<select>` and `contenteditable` regions. Disable them with `keyboardShortcuts: false`.
 
-| Shortcut                        | Action                            |
-| :------------------------------ | :-------------------------------- |
-| <Kbd>Space</Kbd> / <Kbd>K</Kbd> | Toggle Play / Pause               |
-| <Kbd>→</Kbd> / <Kbd>←</Kbd>     | Seek forward / backward 5 seconds |
-| <Kbd>↑</Kbd> / <Kbd>↓</Kbd>     | Increase / decrease volume 5%     |
-| <Kbd>M</Kbd>                    | Toggle Mute                       |
-| <Kbd>F</Kbd>                    | Toggle Fullscreen                 |
-| <Kbd>P</Kbd>                    | Toggle Picture-in-Picture         |
-| <Kbd>C</Kbd>                    | Toggle Closed Captions            |
+| Shortcut                        | Action                             |
+| :------------------------------ | :--------------------------------- |
+| <Kbd>Space</Kbd> / <Kbd>K</Kbd> | Toggle Play / Pause                |
+| <Kbd>J</Kbd> / <Kbd>L</Kbd>     | Seek backward / forward 10 seconds |
+| <Kbd>←</Kbd> / <Kbd>→</Kbd>     | Seek backward / forward 5 seconds  |
+| <Kbd>↑</Kbd> / <Kbd>↓</Kbd>     | Increase / decrease volume         |
+| <Kbd>M</Kbd>                    | Toggle Mute                        |
+| <Kbd>F</Kbd>                    | Toggle Fullscreen                  |
+| <Kbd>I</Kbd>                    | Toggle Picture-in-Picture          |
+| <Kbd>C</Kbd>                    | Toggle Closed Captions             |
+
+---
+
+## Course Playback Options
+
+```ts
+const player = createMediaPlayer({
+  src: '/lessons/intro.m3u8',
+  startTime: 312, // resume position, applied once
+  playbackRates: [0.75, 1, 1.25, 1.5, 2],
+  protectVideo: true,
+  watermark: { text: 'student@example.com', subtext: 'Batch 12' },
+});
+
+player.getQualities(); // available once the stream manifest has loaded
+player.setQuality('auto'); // or a quality index
+player.getCurrentTime();
+player.getDuration();
+```
+
+The React components accept the same `startTime`, `keyboardShortcuts`, `protectVideo` and `watermark` props.
+
+The watermark is positioned by the `nf-media-wm` classes in `@nofinite/nuicss/media.css`, so load that stylesheet (or `styles.css`). It is restored if removed or edited, and stays visible in element fullscreen. It is a deterrent, not DRM: a determined viewer can bypass it, and native fullscreen on iPhone does not show page overlays. `protectVideo` likewise only removes the easy download paths. Use encrypted HLS with server-side authorisation to protect content.
 
 ---
 
