@@ -13,6 +13,8 @@ import {
 } from '@vidstack/react/player/layouts/default';
 import clsx from 'clsx';
 import { isValidMediaUrl, type MediaTrack, type MediaTheme } from '../core';
+import type { MediaWatermarkOptions } from '../core/features';
+import { usePlayerFeatures } from './usePlayerFeatures';
 
 export interface AudioPlayerProps {
   src?: string;
@@ -36,6 +38,12 @@ export interface AudioPlayerProps {
   slots?: any;
   hlsEngine?: any;
   dashEngine?: any;
+  hlsConfig?: Record<string, unknown>;
+  cspNonce?: string;
+  startTime?: number;
+  keyboardShortcuts?: boolean;
+  protectVideo?: boolean;
+  watermark?: MediaWatermarkOptions;
   // Event Callbacks
   onPlay?: () => void;
   onPause?: () => void;
@@ -71,6 +79,12 @@ export const AudioPlayer = forwardRef<MediaPlayerInstance, AudioPlayerProps>(
       slots,
       hlsEngine,
       dashEngine,
+      hlsConfig,
+      cspNonce,
+      startTime,
+      keyboardShortcuts = true,
+      protectVideo,
+      watermark,
       onPlay,
       onPause,
       onEnded,
@@ -82,8 +96,21 @@ export const AudioPlayer = forwardRef<MediaPlayerInstance, AudioPlayerProps>(
     },
     ref
   ) => {
-    const mediaSrc = src || url;
-    if (!mediaSrc || !isValidMediaUrl(mediaSrc)) return null;
+    const candidate = src || url;
+    const mediaSrc =
+      candidate && isValidMediaUrl(candidate) ? candidate : undefined;
+    const features = usePlayerFeatures(ref, {
+      mediaSrc,
+      startTime,
+      keyboardShortcuts,
+      protectVideo,
+      watermark,
+      hlsEngine,
+      hlsConfig,
+      dashEngine,
+      cspNonce,
+    });
+    if (!mediaSrc) return null;
 
     const safeArtwork =
       artwork && isValidMediaUrl(artwork) ? artwork : undefined;
@@ -99,6 +126,7 @@ export const AudioPlayer = forwardRef<MediaPlayerInstance, AudioPlayerProps>(
 
     return (
       <div
+        ref={features.wrapperRef}
         className={clsx(
           'w-full rounded-xl border border-default shadow-sm bg-surface backdrop-blur-sm p-3 relative select-none',
           className
@@ -129,8 +157,11 @@ export const AudioPlayer = forwardRef<MediaPlayerInstance, AudioPlayerProps>(
         )}
 
         <MediaPlayer
-          ref={ref}
+          ref={features.playerRef}
           src={mediaSrc}
+          keyDisabled={!keyboardShortcuts}
+          onProviderChange={features.onProviderChange}
+          onCanPlay={features.onCanPlay}
           title={title}
           artist={artist}
           autoplay={autoPlay}

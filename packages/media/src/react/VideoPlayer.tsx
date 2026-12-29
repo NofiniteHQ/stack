@@ -13,6 +13,8 @@ import {
 } from '@vidstack/react/player/layouts/default';
 import clsx from 'clsx';
 import { isValidMediaUrl, type MediaTrack, type MediaTheme } from '../core';
+import type { MediaWatermarkOptions } from '../core/features';
+import { usePlayerFeatures } from './usePlayerFeatures';
 
 export interface VideoPlayerProps {
   src?: string;
@@ -38,6 +40,12 @@ export interface VideoPlayerProps {
   slots?: any;
   hlsEngine?: any;
   dashEngine?: any;
+  hlsConfig?: Record<string, unknown>;
+  cspNonce?: string;
+  startTime?: number;
+  keyboardShortcuts?: boolean;
+  protectVideo?: boolean;
+  watermark?: MediaWatermarkOptions;
   // Event Callbacks
   onPlay?: () => void;
   onPause?: () => void;
@@ -76,6 +84,12 @@ export const VideoPlayer = forwardRef<MediaPlayerInstance, VideoPlayerProps>(
       slots,
       hlsEngine,
       dashEngine,
+      hlsConfig,
+      cspNonce,
+      startTime,
+      keyboardShortcuts = true,
+      protectVideo,
+      watermark,
       onPlay,
       onPause,
       onEnded,
@@ -88,8 +102,21 @@ export const VideoPlayer = forwardRef<MediaPlayerInstance, VideoPlayerProps>(
     },
     ref
   ) => {
-    const mediaSrc = src || url;
-    if (!mediaSrc || !isValidMediaUrl(mediaSrc)) return null;
+    const candidate = src || url;
+    const mediaSrc =
+      candidate && isValidMediaUrl(candidate) ? candidate : undefined;
+    const features = usePlayerFeatures(ref, {
+      mediaSrc,
+      startTime,
+      keyboardShortcuts,
+      protectVideo,
+      watermark,
+      hlsEngine,
+      hlsConfig,
+      dashEngine,
+      cspNonce,
+    });
+    if (!mediaSrc) return null;
 
     const safePoster = poster && isValidMediaUrl(poster) ? poster : undefined;
     const safeThumbnails =
@@ -106,6 +133,7 @@ export const VideoPlayer = forwardRef<MediaPlayerInstance, VideoPlayerProps>(
 
     return (
       <div
+        ref={features.wrapperRef}
         className={clsx(
           'w-full aspect-video rounded-xl overflow-hidden border border-default shadow-sm bg-black group relative select-none',
           className
@@ -114,8 +142,11 @@ export const VideoPlayer = forwardRef<MediaPlayerInstance, VideoPlayerProps>(
         contentEditable={false}
       >
         <MediaPlayer
-          ref={ref}
+          ref={features.playerRef}
           src={mediaSrc}
+          keyDisabled={!keyboardShortcuts}
+          onProviderChange={features.onProviderChange}
+          onCanPlay={features.onCanPlay}
           poster={safePoster}
           title={title}
           autoplay={autoPlay}

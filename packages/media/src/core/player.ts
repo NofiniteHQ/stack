@@ -9,6 +9,16 @@ import 'vidstack/player';
 import 'vidstack/player/ui';
 import 'vidstack/player/layouts/default';
 import { isDASHProvider, isHLSProvider } from 'vidstack';
+import {
+  attachPlayerFeatures,
+  getMediaCurrentTime,
+  getMediaDuration,
+  getMediaQualities,
+  seekMedia,
+  setMediaQuality,
+  type MediaQuality,
+  type MediaWatermarkOptions,
+} from './features';
 
 export type MediaType = 'video' | 'audio';
 export type MediaTheme = 'dark' | 'light' | 'auto';
@@ -49,6 +59,13 @@ export interface MediaPlayerOptions {
   hlsConfig?: Record<string, unknown>;
   /** Nonce for the CDN `hls.js` script, used only when `hlsEngine` is unset. */
   cspNonce?: string;
+  /** Position in seconds to seek to once, when the media can first play. */
+  startTime?: number;
+  /** Player keyboard shortcuts (default `true`). */
+  keyboardShortcuts?: boolean;
+  /** Discourages downloading: no context menu, download item or PiP. */
+  protectVideo?: boolean;
+  watermark?: MediaWatermarkOptions;
 }
 
 export interface MediaPlayerState {
@@ -71,6 +88,10 @@ export interface MediaPlayerInstance {
   destroy: () => void;
   setSrc: (src: string) => void;
   seek: (time: number) => void;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  getQualities: () => MediaQuality[];
+  setQuality: (index: number | 'auto') => void;
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
   enterFullscreen: () => Promise<void>;
@@ -552,6 +573,10 @@ export function createMediaPlayer(
       destroy: noop,
       setSrc: noop,
       seek: noop,
+      getCurrentTime: () => 0,
+      getDuration: () => 0,
+      getQualities: () => [],
+      setQuality: noop,
       setVolume: noop,
       setMuted: noop,
       enterFullscreen: asyncNoop,
@@ -673,6 +698,18 @@ export function createMediaPlayer(
   };
   player.addEventListener('provider-change', onProviderChange);
 
+  let startTimePending = Number(options.startTime) > 0;
+  const onCanPlay = () => {
+    if (!startTimePending) return;
+    startTimePending = false;
+    seekMedia(player, Number(options.startTime));
+  };
+  player.addEventListener('can-play', onCanPlay);
+
+  if (options.keyboardShortcuts === false) {
+    player.setAttribute('key-disabled', '');
+  }
+
   // Subtitles / Captions tracks with resilience error handling
   if (Array.isArray(options.tracks)) {
     for (const track of options.tracks) {
@@ -708,6 +745,10 @@ export function createMediaPlayer(
       if (options.seekStep) {
         audioLayout.setAttribute('seek-step', String(options.seekStep));
       }
+      const rates = options.playbackRates?.filter((rate) => rate > 0);
+      if (rates?.length) {
+        (audioLayout as any).playbackRates = rates;
+      }
       player.appendChild(audioLayout);
     } else {
       const videoLayout = document.createElement('media-video-layout');
@@ -717,11 +758,18 @@ export function createMediaPlayer(
       if (options.seekStep) {
         videoLayout.setAttribute('seek-step', String(options.seekStep));
       }
+      const rates = options.playbackRates?.filter((rate) => rate > 0);
+      if (rates?.length) {
+        (videoLayout as any).playbackRates = rates;
+      }
       player.appendChild(videoLayout);
     }
   }
 
   container.appendChild(player);
+
+  // Mounted on <media-player>, the element that goes fullscreen.
+  const detachFeatures = attachPlayerFeatures(player, () => player, options);
 
   // Listener registry to guarantee clean disposal without memory leaks
   const listeners: Array<{
@@ -771,6 +819,8 @@ export function createMediaPlayer(
       }
       listeners.length = 0;
       player.removeEventListener('provider-change', onProviderChange);
+      player.removeEventListener('can-play', onCanPlay);
+      detachFeatures();
 
       if (typeof player.destroy === 'function') {
         player.destroy();
@@ -779,14 +829,15 @@ export function createMediaPlayer(
     },
     setSrc: (newSrc: string) => {
       const safe = isValidMediaUrl(newSrc) ? newSrc : '';
+      startTimePending = false;
       player.src = safe;
       player.setAttribute('src', safe);
     },
-    seek: (time: number) => {
-      if (typeof time === 'number' && !isNaN(time)) {
-        player.currentTime = time;
-      }
-    },
+    seek: (time: number) => seekMedia(player, time),
+    getCurrentTime: () => getMediaCurrentTime(player),
+    getDuration: () => getMediaDuration(player),
+    getQualities: () => getMediaQualities(player),
+    setQuality: (index: number | 'auto') => setMediaQuality(player, index),
     setVolume: (volume: number) => {
       if (typeof volume === 'number' && !isNaN(volume)) {
         player.volume = Math.max(0, Math.min(1, volume));
@@ -826,6 +877,7 @@ export function createMediaPlayer(
       }
     },
     enterPictureInPicture: async () => {
+      if (options.protectVideo) return;
       try {
         if (typeof player.enterPictureInPicture === 'function') {
           return await player.enterPictureInPicture();
