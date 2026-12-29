@@ -8,6 +8,7 @@
 import 'vidstack/player';
 import 'vidstack/player/ui';
 import 'vidstack/player/layouts/default';
+import { isDASHProvider, isHLSProvider } from 'vidstack';
 
 export type MediaType = 'video' | 'audio';
 export type MediaTheme = 'dark' | 'light' | 'auto';
@@ -44,6 +45,10 @@ export interface MediaPlayerOptions {
   preload?: 'none' | 'metadata' | 'auto';
   hlsEngine?: any | (() => Promise<any>);
   dashEngine?: any | (() => Promise<any>);
+  /** `hls.js` configuration, e.g. `xhrSetup` or `enableWorker: false`. */
+  hlsConfig?: Record<string, unknown>;
+  /** Nonce for the CDN `hls.js` script, used only when `hlsEngine` is unset. */
+  cspNonce?: string;
 }
 
 export interface MediaPlayerState {
@@ -199,7 +204,8 @@ export const CDN_STREAMING_ENGINES = {
 } as const;
 
 export function loadStreamingCdnScript(
-  type: 'hls' | 'dash'
+  type: 'hls' | 'dash',
+  options: { cspNonce?: string } = {}
 ): Promise<HTMLScriptElement | null> {
   if (typeof document === 'undefined') return Promise.resolve(null);
 
@@ -216,6 +222,10 @@ export function loadStreamingCdnScript(
   script.integrity = config.integrity;
   script.crossOrigin = config.crossOrigin;
   script.async = true;
+  if (options.cspNonce) {
+    script.setAttribute('nonce', options.cspNonce);
+    script.nonce = options.cspNonce;
+  }
 
   if (
     typeof window !== 'undefined' &&
@@ -233,6 +243,31 @@ export function loadStreamingCdnScript(
       reject(new Error(`Failed to load ${type} from CDN with SRI: ${e}`));
     document.head.appendChild(script);
   });
+}
+
+/** Hands the consumer's streaming engines and config to a Vidstack provider. */
+export function connectStreamingProvider(
+  provider: unknown,
+  options: Pick<
+    MediaPlayerOptions,
+    'hlsEngine' | 'hlsConfig' | 'dashEngine' | 'cspNonce'
+  >
+): void {
+  const target = provider as any;
+  if (isHLSProvider(target)) {
+    const { hlsEngine, hlsConfig, cspNonce } = options;
+    if (hlsEngine) {
+      target.library = hlsEngine;
+    } else if (cspNonce) {
+      target.library = async () => {
+        await loadStreamingCdnScript('hls', { cspNonce });
+        return { default: (window as any).Hls };
+      };
+    }
+    if (hlsConfig) target.config = hlsConfig;
+  } else if (isDASHProvider(target) && options.dashEngine) {
+    target.library = options.dashEngine;
+  }
 }
 
 const DANGEROUS_VTT_TAGS = new Set([
@@ -631,13 +666,12 @@ export function createMediaPlayer(
   // Create <media-provider>
   const provider = document.createElement('media-provider');
 
-  // Connect consumer dynamic streaming engines (Tier 1 primary)
-  if (options.hlsEngine) {
-    (player as any).hlsLibrary = options.hlsEngine;
-  }
-  if (options.dashEngine) {
-    (player as any).dashLibrary = options.dashEngine;
-  }
+  // Connect consumer streaming engines before the provider is set up, so the
+  // engine is never fetched from the default CDN.
+  const onProviderChange = (event: Event) => {
+    connectStreamingProvider((event as CustomEvent).detail, options);
+  };
+  player.addEventListener('provider-change', onProviderChange);
 
   // Subtitles / Captions tracks with resilience error handling
   if (Array.isArray(options.tracks)) {
@@ -736,6 +770,7 @@ export function createMediaPlayer(
         player.removeEventListener(event, handler);
       }
       listeners.length = 0;
+      player.removeEventListener('provider-change', onProviderChange);
 
       if (typeof player.destroy === 'function') {
         player.destroy();
