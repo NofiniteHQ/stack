@@ -14,13 +14,14 @@ export default defineConfig({
       tsconfigPath: path.resolve(__dirname, 'tsconfig.lib.json'),
       outDir: path.resolve(__dirname, 'dist/types'),
       insertTypesEntry: true,
+      compilerOptions: { declarationMap: false },
     }),
   ],
 
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: false,
     lib: {
       entry: {
         index: path.resolve(__dirname, 'src/index.ts'),
