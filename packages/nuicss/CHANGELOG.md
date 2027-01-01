@@ -1,5 +1,11 @@
 ﻿# @nofinite/nuicss
 
+## 3.3.1
+
+### Patch Changes
+
+- 9deb102: Add the Nofinite Media watermark classes (`nf-media-wm`, `nf-media-wm-pos-0` to `nf-media-wm-pos-8`) to `media.css`.
+
 ## 3.3.0
 
 ### Minor Changes
