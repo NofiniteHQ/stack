@@ -8,6 +8,17 @@
 import 'vidstack/player';
 import 'vidstack/player/ui';
 import 'vidstack/player/layouts/default';
+import { isDASHProvider, isHLSProvider } from 'vidstack';
+import {
+  attachPlayerFeatures,
+  getMediaCurrentTime,
+  getMediaDuration,
+  getMediaQualities,
+  seekMedia,
+  setMediaQuality,
+  type MediaQuality,
+  type MediaWatermarkOptions,
+} from './features';
 
 export type MediaType = 'video' | 'audio';
 export type MediaTheme = 'dark' | 'light' | 'auto';
@@ -44,6 +55,17 @@ export interface MediaPlayerOptions {
   preload?: 'none' | 'metadata' | 'auto';
   hlsEngine?: any | (() => Promise<any>);
   dashEngine?: any | (() => Promise<any>);
+  /** `hls.js` configuration, e.g. `xhrSetup` or `enableWorker: false`. */
+  hlsConfig?: Record<string, unknown>;
+  /** Nonce for the CDN `hls.js` script, used only when `hlsEngine` is unset. */
+  cspNonce?: string;
+  /** Position in seconds to seek to once, when the media can first play. */
+  startTime?: number;
+  /** Player keyboard shortcuts (default `true`). */
+  keyboardShortcuts?: boolean;
+  /** Discourages downloading: no context menu, download item or PiP. */
+  protectVideo?: boolean;
+  watermark?: MediaWatermarkOptions;
 }
 
 export interface MediaPlayerState {
@@ -66,6 +88,10 @@ export interface MediaPlayerInstance {
   destroy: () => void;
   setSrc: (src: string) => void;
   seek: (time: number) => void;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  getQualities: () => MediaQuality[];
+  setQuality: (index: number | 'auto') => void;
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
   enterFullscreen: () => Promise<void>;
@@ -199,7 +225,8 @@ export const CDN_STREAMING_ENGINES = {
 } as const;
 
 export function loadStreamingCdnScript(
-  type: 'hls' | 'dash'
+  type: 'hls' | 'dash',
+  options: { cspNonce?: string } = {}
 ): Promise<HTMLScriptElement | null> {
   if (typeof document === 'undefined') return Promise.resolve(null);
 
@@ -216,6 +243,10 @@ export function loadStreamingCdnScript(
   script.integrity = config.integrity;
   script.crossOrigin = config.crossOrigin;
   script.async = true;
+  if (options.cspNonce) {
+    script.setAttribute('nonce', options.cspNonce);
+    script.nonce = options.cspNonce;
+  }
 
   if (
     typeof window !== 'undefined' &&
@@ -233,6 +264,31 @@ export function loadStreamingCdnScript(
       reject(new Error(`Failed to load ${type} from CDN with SRI: ${e}`));
     document.head.appendChild(script);
   });
+}
+
+/** Hands the consumer's streaming engines and config to a Vidstack provider. */
+export function connectStreamingProvider(
+  provider: unknown,
+  options: Pick<
+    MediaPlayerOptions,
+    'hlsEngine' | 'hlsConfig' | 'dashEngine' | 'cspNonce'
+  >
+): void {
+  const target = provider as any;
+  if (isHLSProvider(target)) {
+    const { hlsEngine, hlsConfig, cspNonce } = options;
+    if (hlsEngine) {
+      target.library = hlsEngine;
+    } else if (cspNonce) {
+      target.library = async () => {
+        await loadStreamingCdnScript('hls', { cspNonce });
+        return { default: (window as any).Hls };
+      };
+    }
+    if (hlsConfig) target.config = hlsConfig;
+  } else if (isDASHProvider(target) && options.dashEngine) {
+    target.library = options.dashEngine;
+  }
 }
 
 const DANGEROUS_VTT_TAGS = new Set([
@@ -476,10 +532,13 @@ export function formatTrackLabel(
 }
 
 export function formatMediaTime(seconds: number): string {
-  if (isNaN(seconds) || seconds < 0) return '0:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = String(Math.floor(seconds % 60)).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${String(mins).padStart(2, '0')}:${secs}`
+    : `${mins}:${secs}`;
 }
 
 const noop = (): void => {
@@ -514,6 +573,10 @@ export function createMediaPlayer(
       destroy: noop,
       setSrc: noop,
       seek: noop,
+      getCurrentTime: () => 0,
+      getDuration: () => 0,
+      getQualities: () => [],
+      setQuality: noop,
       setVolume: noop,
       setMuted: noop,
       enterFullscreen: asyncNoop,
@@ -628,12 +691,23 @@ export function createMediaPlayer(
   // Create <media-provider>
   const provider = document.createElement('media-provider');
 
-  // Connect consumer dynamic streaming engines (Tier 1 primary)
-  if (options.hlsEngine) {
-    (player as any).hlsLibrary = options.hlsEngine;
-  }
-  if (options.dashEngine) {
-    (player as any).dashLibrary = options.dashEngine;
+  // Connect consumer streaming engines before the provider is set up, so the
+  // engine is never fetched from the default CDN.
+  const onProviderChange = (event: Event) => {
+    connectStreamingProvider((event as CustomEvent).detail, options);
+  };
+  player.addEventListener('provider-change', onProviderChange);
+
+  let startTimePending = Number(options.startTime) > 0;
+  const onCanPlay = () => {
+    if (!startTimePending) return;
+    startTimePending = false;
+    seekMedia(player, Number(options.startTime));
+  };
+  player.addEventListener('can-play', onCanPlay);
+
+  if (options.keyboardShortcuts === false) {
+    player.setAttribute('key-disabled', '');
   }
 
   // Subtitles / Captions tracks with resilience error handling
@@ -671,6 +745,10 @@ export function createMediaPlayer(
       if (options.seekStep) {
         audioLayout.setAttribute('seek-step', String(options.seekStep));
       }
+      const rates = options.playbackRates?.filter((rate) => rate > 0);
+      if (rates?.length) {
+        (audioLayout as any).playbackRates = rates;
+      }
       player.appendChild(audioLayout);
     } else {
       const videoLayout = document.createElement('media-video-layout');
@@ -680,11 +758,18 @@ export function createMediaPlayer(
       if (options.seekStep) {
         videoLayout.setAttribute('seek-step', String(options.seekStep));
       }
+      const rates = options.playbackRates?.filter((rate) => rate > 0);
+      if (rates?.length) {
+        (videoLayout as any).playbackRates = rates;
+      }
       player.appendChild(videoLayout);
     }
   }
 
   container.appendChild(player);
+
+  // Mounted on <media-player>, the element that goes fullscreen.
+  const detachFeatures = attachPlayerFeatures(player, () => player, options);
 
   // Listener registry to guarantee clean disposal without memory leaks
   const listeners: Array<{
@@ -733,6 +818,9 @@ export function createMediaPlayer(
         player.removeEventListener(event, handler);
       }
       listeners.length = 0;
+      player.removeEventListener('provider-change', onProviderChange);
+      player.removeEventListener('can-play', onCanPlay);
+      detachFeatures();
 
       if (typeof player.destroy === 'function') {
         player.destroy();
@@ -741,14 +829,15 @@ export function createMediaPlayer(
     },
     setSrc: (newSrc: string) => {
       const safe = isValidMediaUrl(newSrc) ? newSrc : '';
+      startTimePending = false;
       player.src = safe;
       player.setAttribute('src', safe);
     },
-    seek: (time: number) => {
-      if (typeof time === 'number' && !isNaN(time)) {
-        player.currentTime = time;
-      }
-    },
+    seek: (time: number) => seekMedia(player, time),
+    getCurrentTime: () => getMediaCurrentTime(player),
+    getDuration: () => getMediaDuration(player),
+    getQualities: () => getMediaQualities(player),
+    setQuality: (index: number | 'auto') => setMediaQuality(player, index),
     setVolume: (volume: number) => {
       if (typeof volume === 'number' && !isNaN(volume)) {
         player.volume = Math.max(0, Math.min(1, volume));
@@ -788,6 +877,7 @@ export function createMediaPlayer(
       }
     },
     enterPictureInPicture: async () => {
+      if (options.protectVideo) return;
       try {
         if (typeof player.enterPictureInPicture === 'function') {
           return await player.enterPictureInPicture();

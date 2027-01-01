@@ -25,7 +25,11 @@ describe('@nofinite/media core helpers', () => {
     expect(formatMediaTime(5)).toBe('0:05');
     expect(formatMediaTime(65)).toBe('1:05');
     expect(formatMediaTime(360)).toBe('6:00');
-    expect(formatMediaTime(3665)).toBe('61:05');
+    expect(formatMediaTime(3599)).toBe('59:59');
+    expect(formatMediaTime(3600)).toBe('1:00:00');
+    expect(formatMediaTime(3665)).toBe('1:01:05');
+    expect(formatMediaTime(3900)).toBe('1:05:00');
+    expect(formatMediaTime(Infinity)).toBe('0:00');
     expect(formatMediaTime(-1)).toBe('0:00');
     expect(formatMediaTime(NaN)).toBe('0:00');
   });

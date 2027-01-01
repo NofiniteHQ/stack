@@ -9,6 +9,7 @@ import {
   formatTrackLabel,
   CDN_STREAMING_ENGINES,
   loadStreamingCdnScript,
+  connectStreamingProvider,
 } from './core/player';
 import { VideoPlayer } from './react/VideoPlayer';
 import { AudioPlayer } from './react/AudioPlayer';
@@ -256,24 +257,60 @@ describe('Phase 3 Milestone 3 (Specialist S2) Media Security Suite (MEDIA-M3-01 
       expect(CDN_STREAMING_ENGINES.dash.crossOrigin).toBe('anonymous');
     });
 
-    it('attaches consumer dynamic import loaders (Tier 1 primary) to media player instance', () => {
-      const mockHlsLoader = vi
-        .fn()
-        .mockResolvedValue({ default: class MockHls {} });
-      const mockDashLoader = vi
-        .fn()
-        .mockResolvedValue({ default: class MockDash {} });
-
+    it('hands the engine and config to the HLS provider on provider-change', () => {
+      const mockHls = vi.fn();
+      const mockConfig = { enableWorker: false, xhrSetup: vi.fn() };
       const player = createMediaPlayer({
         src: 'https://example.com/live/stream.m3u8',
         type: 'video',
-        hlsEngine: mockHlsLoader,
-        dashEngine: mockDashLoader,
+        hlsEngine: mockHls,
+        hlsConfig: mockConfig,
       });
+      const provider: any = { $$PROVIDER_TYPE: 'HLS' };
 
-      expect((player.playerElement as any).hlsLibrary).toBe(mockHlsLoader);
-      expect((player.playerElement as any).dashLibrary).toBe(mockDashLoader);
+      player.playerElement.dispatchEvent(
+        new CustomEvent('provider-change', { detail: provider })
+      );
+
+      expect(provider.library).toBe(mockHls);
+      expect(provider.config).toBe(mockConfig);
       player.destroy();
+    });
+
+    it('hands the DASH engine to the DASH provider only', () => {
+      const mockDash = vi.fn();
+      const player = createMediaPlayer({
+        src: 'https://example.com/manifest.mpd',
+        dashEngine: mockDash,
+      });
+      const dash: any = { $$PROVIDER_TYPE: 'DASH' };
+      const video: any = { $$PROVIDER_TYPE: 'VIDEO' };
+
+      for (const detail of [dash, video, null]) {
+        player.playerElement.dispatchEvent(
+          new CustomEvent('provider-change', { detail })
+        );
+      }
+
+      expect(dash.library).toBe(mockDash);
+      expect(video.library).toBeUndefined();
+      player.destroy();
+    });
+
+    it('routes the CDN fallback through the nonce loader only without an engine', () => {
+      const provider: any = { $$PROVIDER_TYPE: 'HLS' };
+      connectStreamingProvider(provider, {});
+      expect(provider.library).toBeUndefined();
+
+      connectStreamingProvider(provider, { cspNonce: 'abc123' });
+      expect(typeof provider.library).toBe('function');
+    });
+
+    it('sets the CSP nonce on the fallback script', async () => {
+      const script = await loadStreamingCdnScript('hls', {
+        cspNonce: 'abc123',
+      });
+      expect(script?.getAttribute('nonce')).toBe('abc123');
     });
 
     it('injects script tag with verified SRI integrity and crossorigin attributes on loadStreamingCdnScript', async () => {

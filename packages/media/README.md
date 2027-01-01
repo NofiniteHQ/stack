@@ -211,25 +211,31 @@ For rapid prototyping or server-rendered HTML/HTMX environments without a build 
 
 ### `VideoPlayerProps`
 
-| Prop            | Type                                          | Default                          | Description                                                          |
-| :-------------- | :-------------------------------------------- | :------------------------------- | :------------------------------------------------------------------- |
-| `src` / `url`   | `string`                                      | —                                | Media stream or file URL (HLS, DASH, MP4, WebM, YouTube).            |
-| `poster`        | `string`                                      | —                                | Preview poster image URL displayed before playback starts.           |
-| `title`         | `string`                                      | —                                | Title of the media asset.                                            |
-| `aspectRatio`   | `string`                                      | `'16/9'`                         | Aspect ratio of the player container.                                |
-| `autoPlay`      | `boolean`                                     | `false`                          | Automatically begin playback when loaded.                            |
-| `muted`         | `boolean`                                     | `false`                          | Whether audio is muted.                                              |
-| `loop`          | `boolean`                                     | `false`                          | Loop media once it reaches the end.                                  |
-| `controls`      | `boolean`                                     | `true`                           | Display the default Vidstack video controls overlay.                 |
-| `theme`         | `'auto' \| 'light' \| 'dark'`                 | `'auto'`                         | Force light or dark mode styling, or adapt automatically.            |
-| `thumbnails`    | `string`                                      | —                                | WebVTT storyboard thumbnails file URL for scrubbing previews.        |
-| `playbackRates` | `number[]`                                    | —                                | Available playback speed options in the settings menu.               |
-| `seekStep`      | `number`                                      | `10`                             | Seconds to skip forward/backward on keyboard navigation.             |
-| `crossOrigin`   | `'anonymous' \| 'use-credentials' \| boolean` | `'anonymous'`                    | CORS policy for media, subtitles, and thumbnails.                    |
-| `load`          | `'eager' \| 'idle' \| 'visible' \| 'play'`    | `autoPlay ? 'eager' : 'visible'` | Strategy used to load the media player engine.                       |
-| `preload`       | `'none' \| 'metadata' \| 'auto'`              | —                                | Media buffering preload strategy.                                    |
-| `tracks`        | `MediaTrack[]`                                | —                                | Subtitle and caption tracks (`src`, `label`, `language`, `default`). |
-| `slots`         | `Record<string, ReactNode>`                   | —                                | Custom slot overrides for video layout chrome.                       |
+| Prop                | Type                                          | Default                          | Description                                                          |
+| :------------------ | :-------------------------------------------- | :------------------------------- | :------------------------------------------------------------------- |
+| `src` / `url`       | `string`                                      | —                                | Media stream or file URL (HLS, DASH, MP4, WebM, YouTube).            |
+| `poster`            | `string`                                      | —                                | Preview poster image URL displayed before playback starts.           |
+| `title`             | `string`                                      | —                                | Title of the media asset.                                            |
+| `aspectRatio`       | `string`                                      | `'16/9'`                         | Aspect ratio of the player container.                                |
+| `autoPlay`          | `boolean`                                     | `false`                          | Automatically begin playback when loaded.                            |
+| `muted`             | `boolean`                                     | `false`                          | Whether audio is muted.                                              |
+| `loop`              | `boolean`                                     | `false`                          | Loop media once it reaches the end.                                  |
+| `controls`          | `boolean`                                     | `true`                           | Display the default Vidstack video controls overlay.                 |
+| `theme`             | `'auto' \| 'light' \| 'dark'`                 | `'auto'`                         | Force light or dark mode styling, or adapt automatically.            |
+| `thumbnails`        | `string`                                      | —                                | WebVTT storyboard thumbnails file URL for scrubbing previews.        |
+| `playbackRates`     | `number[]`                                    | —                                | Available playback speed options in the settings menu.               |
+| `seekStep`          | `number`                                      | `10`                             | Seconds to skip forward/backward on keyboard navigation.             |
+| `crossOrigin`       | `'anonymous' \| 'use-credentials' \| boolean` | `'anonymous'`                    | CORS policy for media, subtitles, and thumbnails.                    |
+| `load`              | `'eager' \| 'idle' \| 'visible' \| 'play'`    | `autoPlay ? 'eager' : 'visible'` | Strategy used to load the media player engine.                       |
+| `preload`           | `'none' \| 'metadata' \| 'auto'`              | —                                | Media buffering preload strategy.                                    |
+| `tracks`            | `MediaTrack[]`                                | —                                | Subtitle and caption tracks (`src`, `label`, `language`, `default`). |
+| `slots`             | `Record<string, ReactNode>`                   | —                                | Custom slot overrides for video layout chrome.                       |
+| `startTime`         | `number`                                      | —                                | Resume position in seconds, applied once.                            |
+| `keyboardShortcuts` | `boolean`                                     | `true`                           | Player keyboard shortcuts; ignored while typing.                     |
+| `protectVideo`      | `boolean`                                     | `false`                          | Blocks the context menu, download item and PiP.                      |
+| `watermark`         | `{ text, subtext?, intervalMs? }`             | —                                | Moving overlay; styles ship in `@nofinite/nuicss`.                   |
+| `hlsEngine`         | `Hls \| () => Promise<module>`                | CDN copy                         | Your own `hls.js`.                                                   |
+| `hlsConfig`         | `object`                                      | —                                | `hls.js` configuration.                                              |
 
 ### `AudioPlayerProps`
 

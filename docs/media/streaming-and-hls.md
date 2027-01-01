@@ -102,6 +102,27 @@ export function HlsStreamPlayer() {
 
 ---
 
+## Self-Hosted `hls.js` and Strict CSP
+
+Browsers without native HLS need `hls.js`. By default it is fetched from a public CDN. Supply your own copy to avoid that request, and configure it with `hlsConfig`:
+
+```ts
+const player = createMediaPlayer({
+  src: '/lessons/intro.m3u8',
+  hlsEngine: () => import('hls.js'),
+  hlsConfig: {
+    enableWorker: false,
+    xhrSetup: (xhr: XMLHttpRequest) => {
+      xhr.withCredentials = true;
+    },
+  },
+});
+```
+
+The React `VideoPlayer` and `AudioPlayer` accept the same `hlsEngine` and `hlsConfig` props. If you rely on the CDN under a nonce-based policy, pass `cspNonce`.
+
+---
+
 ## Live Streaming with DVR Windows
 
 For live broadcasts, the player supports real-time stream synchronization and live DVR timeline scrub navigation (jumping backward into live buffer cache and clicking "Live" to return to edge):
